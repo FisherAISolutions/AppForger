@@ -1,7 +1,6 @@
-// File: src/components/ChatPanel.tsx
-
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import MessageList, { ChatMessage } from "./MessageList";
 import type { PreviewStatus, SavedProject } from "@/app/builder/page";
@@ -76,13 +75,22 @@ export default function ChatPanel({
           </div>
         </div>
 
-        <button
-          onClick={handleForge}
-          disabled={!canForge || status === "forging"}
-          className="rounded-full bg-emerald-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"
-        >
-          {status === "forging" ? "Forging..." : "Forge Preview"}
-        </button>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/"
+            className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-200 hover:bg-white/[0.08]"
+          >
+            Home
+          </Link>
+
+          <button
+            onClick={handleForge}
+            disabled={!canForge || status === "forging"}
+            className="rounded-full bg-emerald-300 px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"
+          >
+            {status === "forging" ? "Forging..." : "Forge Preview"}
+          </button>
+        </div>
       </div>
 
       {/* My Projects (local storage) */}
@@ -143,7 +151,9 @@ export default function ChatPanel({
               );
             })}
             {projects.length > 6 ? (
-              <div className="text-[11px] text-slate-500">Showing 6 of {projects.length}. (We can add “View all” later.)</div>
+              <div className="text-[11px] text-slate-500">
+                Showing 6 of {projects.length}. (We can add “View all” later.)
+              </div>
             ) : null}
           </div>
         )}
@@ -162,7 +172,7 @@ export default function ChatPanel({
             onKeyDown={(e) => {
               if (e.key === "Enter") handleSend();
             }}
-            placeholder='Try: "Build me a simple calorie tracking app"'
+            placeholder='Try: "Build me a simple web dashboard for invoices"'
             className="flex-1 rounded-full border border-slate-700 bg-slate-900 px-4 py-2 text-sm text-slate-100 placeholder:text-slate-400 outline-none"
           />
           <button

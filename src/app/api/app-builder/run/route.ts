@@ -2,6 +2,7 @@
 
 import { NextResponse } from "next/server";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { supabaseServer } from "@/lib/supabase/server";
 
 function makeId() {
   return Math.random().toString(36).slice(2, 10);
@@ -37,10 +38,7 @@ function pickTemplate(messageRaw: string): AppSpec {
   const message = normalize(messageRaw);
   const hasAny = (words: string[]) => words.some((w) => message.includes(w));
 
-  const templates: Array<{
-    match: () => boolean;
-    spec: () => AppSpec;
-  }> = [
+  const templates: Array<{ match: () => boolean; spec: () => AppSpec }> = [
     {
       match: () => hasAny(["todo", "to-do", "task", "tasks", "checklist"]),
       spec: () => ({
@@ -169,8 +167,42 @@ function pickTemplate(messageRaw: string): AppSpec {
   };
 }
 
+async function requireActiveSubscription(userId: string) {
+  const admin = supabaseAdmin();
+  const { data, error } = await admin
+    .from("profiles")
+    .select("stripe_status")
+    .eq("id", userId)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  const status = (data as any)?.stripe_status as string | null;
+  const active = status === "active" || status === "trialing";
+  return { active, status: status ?? "none" };
+}
+
 export async function POST(req: Request) {
   try {
+    // ✅ require logged-in user
+    const supabase = await supabaseServer();
+    const {
+      data: { user },
+      error: userErr,
+    } = await supabase.auth.getUser();
+
+    if (userErr) return NextResponse.json({ ok: false, error: userErr.message }, { status: 401 });
+    if (!user) return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
+
+    // ✅ require active subscription
+    const sub = await requireActiveSubscription(user.id);
+    if (!sub.active) {
+      return NextResponse.json(
+        { ok: false, error: "Subscription required", status: sub.status },
+        { status: 402 }
+      );
+    }
+
     const body = await req.json().catch(() => ({} as any));
     const appId = body?.appId as string | undefined;
     const message = (body?.message as string | undefined) ?? "";
@@ -180,16 +212,14 @@ export async function POST(req: Request) {
 
     const admin = supabaseAdmin();
 
-    const { error } = await admin
-      .from("apps")
-      .upsert(
-        {
-          id,
-          spec, // ✅ JSON object into JSONB
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "id" }
-      );
+    const { error } = await admin.from("apps").upsert(
+      {
+        id,
+        spec,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "id" }
+    );
 
     if (error) {
       console.error("Supabase upsert error:", error);

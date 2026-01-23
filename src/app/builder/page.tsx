@@ -3,6 +3,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import ChatPanel from "../../components/ChatPanel";
 import WebPreview from "../../components/WebPreview";
 import type { ChatMessage } from "../../components/MessageList";
@@ -43,11 +44,12 @@ function safeParseProjects(raw: string | null): SavedProject[] {
 function upsertProject(list: SavedProject[], next: SavedProject): SavedProject[] {
   const existingIdx = list.findIndex((p) => p.appId === next.appId);
   const merged = existingIdx >= 0 ? [next, ...list.filter((p) => p.appId !== next.appId)] : [next, ...list];
-  // keep latest 25
   return merged.slice(0, 25);
 }
 
 export default function BuilderPage() {
+  const sp = useSearchParams();
+
   const [status, setStatus] = useState<PreviewStatus>("idle");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [appId, setAppId] = useState<string | null>(null);
@@ -60,10 +62,12 @@ export default function BuilderPage() {
   const [forgeDone, setForgeDone] = useState(false);
   const [iframeLoaded, setIframeLoaded] = useState(false);
 
+  // auto-prompt gate (so it runs exactly once per page load)
+  const [autoPromptRan, setAutoPromptRan] = useState(false);
+
   const canFlipReady = useMemo(() => forgeDone && iframeLoaded, [forgeDone, iframeLoaded]);
 
   useEffect(() => {
-    // load saved projects once
     const list = safeParseProjects(typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null);
     setProjects(list);
   }, []);
@@ -118,7 +122,14 @@ export default function BuilderPage() {
     const json = await res.json();
 
     if (!json.ok) {
-      setMessages((prev) => [...prev, { role: "assistant", content: "⚠️ Failed to generate app spec." }]);
+      const extra =
+        json?.status === "none" || json?.status
+          ? ` (${String(json.status)})`
+          : "";
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: `⚠️ Failed to generate app spec.${extra}` },
+      ]);
       return;
     }
 
@@ -128,7 +139,6 @@ export default function BuilderPage() {
     if (newAppId) setAppId(newAppId);
 
     if (spec && newAppId) {
-      // ✅ “Save” project locally (no auth yet)
       rememberProject({
         appId: newAppId,
         appName: spec.appName || "Untitled App",
@@ -147,6 +157,19 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
       setMessages((prev) => [...prev, { role: "assistant", content: reply }]);
     }
   }
+
+  // ✅ Auto-run prompt passed from Home: /builder?prompt=...
+  useEffect(() => {
+    if (autoPromptRan) return;
+
+    const p = sp?.get("prompt") || "";
+    const trimmed = p.trim();
+    if (!trimmed) return;
+
+    setAutoPromptRan(true);
+    // fire and forget
+    void sendIdeaToBackend(trimmed);
+  }, [sp, autoPromptRan]);
 
   async function handleForge() {
     if (!appId) {
@@ -171,18 +194,19 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
 
     if (json.ok && json.previewUrl) {
       setPreviewUrl(json.previewUrl);
-      // keep forging until WebPreview signals done + loaded
     } else {
       setStatus("idle");
-      setMessages((prev) => [...prev, { role: "assistant", content: "⚠️ Preview build failed." }]);
+      const extra =
+        json?.status === "none" || json?.status
+          ? ` (${String(json.status)})`
+          : "";
+      setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ Preview build failed.${extra}` }]);
     }
   }
 
   function handleSelectProject(id: string) {
     setAppId(id);
 
-    // We can load the preview immediately (no forge needed),
-    // but we’ll keep the UI “ready” so user can Open/Copy link instantly.
     const url = `/preview/${encodeURIComponent(id)}`;
     setPreviewUrl(url);
     setStatus("ready");
@@ -196,7 +220,6 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
   }
 
   function handleCopyProjectLink(id: string) {
-    // WebPreview also has Copy Link, but this lets user copy from the list
     const rel = `/preview/${encodeURIComponent(id)}`;
     const abs = typeof window !== "undefined" ? new URL(rel, window.location.origin).href : rel;
 
@@ -206,13 +229,15 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
         setMessages((prev) => [...prev, { role: "assistant", content: "🔗 Link copied to clipboard." }]);
       })
       .catch(() => {
-        setMessages((prev) => [...prev, { role: "assistant", content: "⚠️ Couldn’t copy link. (Browser blocked clipboard)" }]);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: "⚠️ Couldn’t copy link. (Browser blocked clipboard)" },
+        ]);
       });
   }
 
   return (
     <main className="h-screen w-full grid grid-cols-1 md:grid-cols-5 bg-slate-950 text-slate-50 overflow-hidden">
-      {/* Chat (smaller) */}
       <section className="col-span-5 md:col-span-2 flex flex-col border-r border-slate-800">
         <ChatPanel
           status={status}
@@ -227,7 +252,6 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
         />
       </section>
 
-      {/* Preview (bigger) */}
       <section className="col-span-5 md:col-span-3 flex flex-col p-4">
         <WebPreview
           status={status}
