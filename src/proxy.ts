@@ -9,6 +9,7 @@ function isPublicPath(pathname: string) {
   // Auth pages you actually have
   if (pathname.startsWith("/login")) return true;
   if (pathname.startsWith("/signup")) return true;
+  if (pathname.startsWith("/signin")) return true;
 
   // Billing page can be public (it shows "Sign in" if logged out)
   if (pathname.startsWith("/billing")) return true;
@@ -32,7 +33,6 @@ function isPaidStripeStatus(v: unknown) {
   return v === "active" || v === "trialing";
 }
 
-// ✅ Next.js runs this function for every request in "proxy mode"
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
@@ -143,6 +143,9 @@ export async function proxy(request: NextRequest) {
   // Everything else public for now
   return response;
 }
+
+// ✅ Helps Next detect the proxy handler reliably
+export default proxy;
 
 export const config = {
   matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],

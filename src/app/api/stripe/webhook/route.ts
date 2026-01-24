@@ -1,7 +1,7 @@
 // File: src/app/api/stripe/webhook/route.ts
 import { NextResponse } from "next/server";
 import Stripe from "stripe";
-import { stripe } from "@/lib/stripe";
+import { getStripe } from "@/lib/stripe";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -11,7 +11,6 @@ function toIsoFromUnixSeconds(sec: number | null | undefined) {
   return new Date(sec * 1000).toISOString();
 }
 
-// Stripe type drift fix: safely read fields that may not exist in current TS defs
 function getCurrentPeriodEndSeconds(sub: Stripe.Subscription): number | null {
   const anySub = sub as any;
   const v = anySub?.current_period_end;
@@ -44,7 +43,6 @@ async function updateProfileFromSubscription(sub: Stripe.Subscription, userId?: 
     return;
   }
 
-  // Fallback: update by customer id if we don't have userId
   const customerId = getCustomerId(sub);
   if (!customerId) return;
 
@@ -63,6 +61,8 @@ async function updateProfileFromSubscription(sub: Stripe.Subscription, userId?: 
 
 export async function POST(req: Request) {
   try {
+    const stripe = getStripe();
+
     const sig = req.headers.get("stripe-signature");
     const secret = process.env.STRIPE_WEBHOOK_SECRET;
 
@@ -78,8 +78,8 @@ export async function POST(req: Request) {
         const session = event.data.object as Stripe.Checkout.Session;
 
         const userId = (session.metadata?.supabase_user_id as string | undefined) || null;
-
         const subscriptionId = typeof session.subscription === "string" ? session.subscription : null;
+
         if (subscriptionId) {
           const sub = await stripe.subscriptions.retrieve(subscriptionId);
           await updateProfileFromSubscription(sub as unknown as Stripe.Subscription, userId);
