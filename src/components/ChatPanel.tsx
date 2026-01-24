@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import MessageList, { ChatMessage } from "./MessageList";
-import type { PreviewStatus, SavedProject } from "@/app/builder/page";
+import type { PreviewStatus, SavedProject } from "@/lib/builder/types";
 
 type ChatPanelProps = {
   status: PreviewStatus;
