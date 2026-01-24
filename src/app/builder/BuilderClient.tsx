@@ -1,5 +1,4 @@
 // File: src/app/builder/BuilderClient.tsx
-
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
@@ -7,20 +6,7 @@ import { useSearchParams } from "next/navigation";
 import ChatPanel from "../../components/ChatPanel";
 import WebPreview from "../../components/WebPreview";
 import type { ChatMessage } from "../../components/MessageList";
-
-export type PreviewStatus = "idle" | "forging" | "ready";
-
-export type AppSpec = {
-  appName: string;
-  shortDescription: string;
-  mainFeatures: string[];
-};
-
-export type SavedProject = {
-  appId: string;
-  appName: string;
-  savedAt: string; // ISO
-};
+import type { AppSpec, PreviewStatus, SavedProject } from "@/lib/builder/types";
 
 const STORAGE_KEY = "appforger:projects";
 
@@ -43,7 +29,8 @@ function safeParseProjects(raw: string | null): SavedProject[] {
 
 function upsertProject(list: SavedProject[], next: SavedProject): SavedProject[] {
   const existingIdx = list.findIndex((p) => p.appId === next.appId);
-  const merged = existingIdx >= 0 ? [next, ...list.filter((p) => p.appId !== next.appId)] : [next, ...list];
+  const merged =
+    existingIdx >= 0 ? [next, ...list.filter((p) => p.appId !== next.appId)] : [next, ...list];
   return merged.slice(0, 25);
 }
 
@@ -68,7 +55,9 @@ export default function BuilderClient() {
   const canFlipReady = useMemo(() => forgeDone && iframeLoaded, [forgeDone, iframeLoaded]);
 
   useEffect(() => {
-    const list = safeParseProjects(typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null);
+    const list = safeParseProjects(
+      typeof window !== "undefined" ? window.localStorage.getItem(STORAGE_KEY) : null
+    );
     setProjects(list);
   }, []);
 
@@ -98,14 +87,12 @@ export default function BuilderClient() {
     }
   }
 
-  // ✅ Move the “flip to ready” logic into an effect (NOT during render)
-  useEffect(() => {
-    if (status !== "forging") return;
-    if (!canFlipReady) return;
-
-    setStatus("ready");
-    setMessages((prev) => [...prev, { role: "assistant", content: "🔥 Preview ready on the right." }]);
-  }, [status, canFlipReady]);
+  if (status === "forging" && canFlipReady) {
+    queueMicrotask(() => {
+      setStatus("ready");
+      setMessages((prev) => [...prev, { role: "assistant", content: "🔥 Preview ready on the right." }]);
+    });
+  }
 
   async function sendIdeaToBackend(userMessage: string) {
     setStatus("idle");
