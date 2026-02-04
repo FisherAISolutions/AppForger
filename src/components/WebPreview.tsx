@@ -1,9 +1,7 @@
 // File: src/components/WebPreview.tsx
-
 "use client";
 
-import { useMemo, useState } from "react";
-import ForgingAnimation from "./ForgingAnimation";
+import { useEffect } from "react";
 import type { PreviewStatus } from "@/lib/builder/types";
 
 type WebPreviewProps = {
@@ -13,48 +11,35 @@ type WebPreviewProps = {
   onIframeLoaded: () => void;
 };
 
-export default function WebPreview({ status, previewUrl, onForgingDone, onIframeLoaded }: WebPreviewProps) {
-  const [hasShownDone, setHasShownDone] = useState(false);
+export default function WebPreview({
+  status,
+  previewUrl,
+  onForgingDone,
+  onIframeLoaded,
+}: WebPreviewProps) {
+  useEffect(() => {
+    if (status === "forging") {
+      // backend already triggered build
+      onForgingDone();
+    }
+  }, [status, onForgingDone]);
 
-  const src = useMemo(() => {
-    if (!previewUrl) return null;
-    return previewUrl;
-  }, [previewUrl]);
-
-  // When we enter forging, allow the animation to mark done again
-  useMemo(() => {
-    if (status === "forging") setHasShownDone(false);
-    return null;
-  }, [status]);
+  if (!previewUrl) {
+    return (
+      <div className="flex h-full items-center justify-center rounded-2xl border border-slate-800 bg-black/30 text-sm text-slate-400">
+        No preview yet
+      </div>
+    );
+  }
 
   return (
-    <div className="h-full w-full rounded-3xl border border-white/10 bg-black/20 overflow-hidden relative">
-      {status === "forging" ? (
-        <div className="absolute inset-0">
-          <ForgingAnimation
-            onDone={() => {
-              if (hasShownDone) return;
-              setHasShownDone(true);
-              onForgingDone();
-            }}
-          />
-        </div>
-      ) : null}
-
-      <div className="absolute inset-0">
-        {src ? (
-          <iframe
-            src={src}
-            className="h-full w-full"
-            onLoad={() => onIframeLoaded()}
-            title="Preview"
-          />
-        ) : (
-          <div className="h-full w-full flex items-center justify-center">
-            <div className="text-sm text-slate-400">Preview will appear here after forging.</div>
-          </div>
-        )}
-      </div>
+    <div className="h-full w-full overflow-hidden rounded-2xl border border-slate-800 bg-black">
+      <iframe
+        src={previewUrl}
+        className="h-full w-full"
+        onLoad={onIframeLoaded}
+        allow="clipboard-write; fullscreen"
+      />
     </div>
   );
 }

@@ -112,7 +112,10 @@ export default function BuilderClient() {
 
     if (!json.ok) {
       const extra = json?.status === "none" || json?.status ? ` (${String(json.status)})` : "";
-      setMessages((prev) => [...prev, { role: "assistant", content: `⚠️ Failed to generate app spec.${extra}` }]);
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: `⚠️ Failed to generate app spec.${extra}` },
+      ]);
       return;
     }
 
@@ -192,7 +195,10 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
     setForgeDone(true);
     setIframeLoaded(false);
 
-    setMessages((prev) => [...prev, { role: "assistant", content: `📌 Loaded saved project: **${id}** (preview ready)` }]);
+    setMessages((prev) => [
+      ...prev,
+      { role: "assistant", content: `📌 Loaded saved project: **${id}** (preview ready)` },
+    ]);
   }
 
   function handleCopyProjectLink(id: string) {
@@ -205,7 +211,10 @@ ${(spec.mainFeatures || []).map((f) => `• ${f}`).join("\n")}
         setMessages((prev) => [...prev, { role: "assistant", content: "🔗 Link copied to clipboard." }]);
       })
       .catch(() => {
-        setMessages((prev) => [...prev, { role: "assistant", content: "⚠️ Couldn’t copy link. (Browser blocked clipboard)" }]);
+        setMessages((prev) => [
+          ...prev,
+          { role: "assistant", content: "⚠️ Couldn’t copy link. (Browser blocked clipboard)" },
+        ]);
       });
   }
 
